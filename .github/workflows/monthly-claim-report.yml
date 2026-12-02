@@ -2,8 +2,10 @@ name: Monthly DB Claim Report
 
 on:
   schedule:
-    # Run at both possible UTC hours; the script sends only at 08:00 Europe/Berlin.
-    - cron: "0 6,7 1 * *"
+    # GitHub starts scheduled runs hours late or drops them, so fire several times
+    # on days 1-5 (odd minutes are less congested). The script sends last month's
+    # mail once from 08:00 on the 1st and records it in data/claim_mail_state.json.
+    - cron: "17 7,11,15,19 1-5 * *"
   workflow_dispatch:
     inputs:
       month:
@@ -20,7 +22,7 @@ on:
           - least_delayed
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: monthly-db-claim-report
@@ -66,3 +68,12 @@ jobs:
           if [ "$MANUAL_RUN" = "true" ]; then args+=(--force); fi
           if [ -n "$REPORT_MONTH" ]; then args+=(--month "$REPORT_MONTH"); fi
           python monthly_claim_report.py "${args[@]}"
+
+      - name: Record sent month
+        run: |
+          git add data/claim_mail_state.json 2>/dev/null || exit 0
+          if git diff --staged --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: record sent claim mail"
+          git push || { git pull --rebase && git push; }

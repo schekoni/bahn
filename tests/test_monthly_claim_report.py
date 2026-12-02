@@ -104,6 +104,40 @@ class LeastDelayedTests(unittest.TestCase):
         self.assertEqual(one_ran_on_time, [])
 
 
+class ScheduledSendTests(unittest.TestCase):
+    def test_late_github_run_still_sends(self) -> None:
+        from datetime import datetime
+
+        from monthly_claim_report import scheduled_send_decision
+
+        # The real failure: the run for 1 Dec 08:00 only started on 2 Dec 02:52.
+        ok, month = scheduled_send_decision(datetime(2026, 12, 2, 2, 52), {"2026-10"})
+        self.assertEqual((ok, month), (True, "2026-11"))
+
+    def test_skips_when_already_sent_or_too_early_or_too_late(self) -> None:
+        from datetime import datetime
+
+        from monthly_claim_report import scheduled_send_decision
+
+        self.assertFalse(scheduled_send_decision(datetime(2026, 12, 3, 12, 0), {"2026-11"})[0])
+        self.assertFalse(scheduled_send_decision(datetime(2026, 12, 1, 7, 30), set())[0])
+        self.assertFalse(scheduled_send_decision(datetime(2026, 12, 15, 12, 0), set())[0])
+        self.assertTrue(scheduled_send_decision(datetime(2026, 12, 1, 8, 17), set())[0])
+
+    def test_state_roundtrip(self) -> None:
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from monthly_claim_report import load_sent_months, record_sent_month
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            self.assertEqual(load_sent_months(path), set())
+            record_sent_month("2026-11", path)
+            record_sent_month("2026-12", path)
+            self.assertEqual(load_sent_months(path), {"2026-11", "2026-12"})
+
+
 class CompensationTests(unittest.TestCase):
     CASES = [
         case("2026-11-18", "ICE373", EVENING, "16:30", 199),

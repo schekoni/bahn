@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import smtplib
 import sqlite3
@@ -48,6 +49,40 @@ class Case:
     actual_arrival: str | None
     delay_minutes: int | None
     canceled: bool
+
+
+STATE_PATH = Path(os.getenv("CLAIM_STATE_PATH", "data/claim_mail_state.json"))
+# Scheduled runs on GitHub start hours late or are dropped. The workflow fires
+# several times on days 1-5; the first run from 08:00 on the 1st sends the
+# previous month and records it, later runs see it as sent and skip.
+SEND_FROM_HOUR = 8
+SEND_UNTIL_DAY = 10
+
+
+def load_sent_months(path: Path = STATE_PATH) -> set[str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return set()
+    return {str(m) for m in data.get("sent", [])}
+
+
+def record_sent_month(month: str, path: Path = STATE_PATH) -> None:
+    sent = load_sent_months(path) | {month}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"sent": sorted(sent)}, indent=2) + "\n", encoding="utf-8")
+
+
+def scheduled_send_decision(now: datetime, sent_months: set[str]) -> tuple[bool, str]:
+    """Whether a scheduled run should send last month's mail now."""
+    month = previous_month(now.date())[0].strftime("%Y-%m")
+    if month in sent_months:
+        return False, f"Bericht für {month} wurde bereits versendet."
+    if now.day == 1 and now.hour < SEND_FROM_HOUR:
+        return False, f"Versand für {month} erst ab 08:00 am Monatsersten."
+    if now.day > SEND_UNTIL_DAY:
+        return False, f"Versandfenster für {month} (bis zum {SEND_UNTIL_DAY}.) ist vorbei."
+    return True, month
 
 
 def previous_month(today: date) -> tuple[date, date]:
@@ -325,9 +360,11 @@ def main() -> int:
     args = parser.parse_args()
 
     now = datetime.now(ZoneInfo(TZ_NAME))
-    if not args.force and not args.dry_run and (now.day != 1 or now.hour != 8):
-        print(f"Übersprungen: regulärer Versand ist am Monatsersten um 08:00 {TZ_NAME} (lokal jetzt {now:%Y-%m-%d %H:%M}).")
-        return 0
+    if not args.force and not args.dry_run:
+        should_send, reason = scheduled_send_decision(now, load_sent_months())
+        if not should_send:
+            print(f"Übersprungen: {reason} (lokal jetzt {now:%Y-%m-%d %H:%M})")
+            return 0
     if args.month:
         month_start = date.fromisoformat(args.month + "-01")
         if month_start.strftime("%Y-%m") != args.month:
@@ -355,6 +392,7 @@ def main() -> int:
     if args.dry_run:
         return 0
     send_mail(subject, body)
+    record_sent_month(month_start.strftime("%Y-%m"))
     print(f"Bericht für {month_start:%Y-%m} gesendet.")
     return 0
 
