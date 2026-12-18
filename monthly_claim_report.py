@@ -6,7 +6,7 @@ import os
 import smtplib
 import sqlite3
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
@@ -49,6 +49,9 @@ class Case:
     actual_arrival: str | None
     delay_minutes: int | None
     canceled: bool
+    # Other claim trains of the same commute (date and route), e.g. "ECE8 +4 Min.".
+    # Only filled for the "all" selection, where the traveller picks the train.
+    other_trains: tuple[str, ...] = ()
 
 
 STATE_PATH = Path(os.getenv("CLAIM_STATE_PATH", "data/claim_mail_state.json"))
@@ -174,8 +177,12 @@ def format_eur(value: float) -> str:
 SELECTIONS = {
     "most_delayed": "je Fahrt der am stärksten verspätete Zug",
     "least_delayed": "vorsichtig: je Fahrt der am wenigsten verspätete Zug",
+    "all": "alle Züge je Fahrt; bitte nur den tatsächlich genutzten Zug einreichen",
 }
+# Default for single-number estimates (dashboard). "all" lists alternatives and
+# would count one trip twice, so it is only the default of the monthly mail.
 DEFAULT_SELECTION = "most_delayed"
+MAIL_DEFAULT_SELECTION = "all"
 
 
 def _selection(selection: str | None) -> str:
@@ -203,6 +210,34 @@ def keep_least_delayed_per_commute(candidates: list[Case]) -> list[Case]:
                 selected.append(least)
         elif group:
             selected.append(min(group, key=lambda c: c.planned_departure))
+    return sorted(selected, key=lambda item: (item.service_date, item.planned_departure, item.train_name))
+
+
+def _describe(case: Case) -> str:
+    if case.canceled:
+        return f"{case.train_name} Ausfall"
+    return f"{case.train_name} +{case.delay_minutes} Min."
+
+
+def keep_all_with_alternatives(candidates: list[Case]) -> list[Case]:
+    """Every claimable train, each marked with the other trains of its commute.
+
+    The traveller decides which train was actually taken. A commute is listed
+    only if at least one of its trains is claimable (from 20 minutes or
+    cancelled); punctual trains appear as alternatives, so a day where the
+    ridden train was on time can be struck out.
+    """
+    by_commute: dict[tuple[str, str], list[Case]] = {}
+    for case in candidates:
+        by_commute.setdefault((case.service_date, case.route_label), []).append(case)
+    selected: list[Case] = []
+    for group in by_commute.values():
+        group = sorted(group, key=lambda c: c.planned_departure)
+        for case in group:
+            if not case.canceled and (case.delay_minutes is None or case.delay_minutes < 20):
+                continue
+            others = tuple(_describe(o) for o in group if o is not case)
+            selected.append(replace(case, other_trains=others))
     return sorted(selected, key=lambda item: (item.service_date, item.planned_departure, item.train_name))
 
 
@@ -251,6 +286,8 @@ def read_month(
                         planned_arrival, actual_arrival, delay, is_canceled,
                     ))
 
+    if _selection(selection) == "all":
+        return keep_all_with_alternatives(candidates), available_from, available_through
     if _selection(selection) == "least_delayed":
         return keep_least_delayed_per_commute(candidates), available_from, available_through
     claimable = [c for c in candidates if c.canceled or c.delay_minutes >= 20]
@@ -266,9 +303,16 @@ def _hhmm(raw: str | None) -> str:
         return raw[-5:]
 
 
+def _alt(case: Case) -> str:
+    return f" [selbe Fahrt: {', '.join(case.other_trains)}]" if case.other_trains else ""
+
+
 def build_message(month: str, cases: list[Case], available_from: str | None,
                   available_through: str | None, subscription_name: str,
-                  subscription_number: str, traveler_name: str) -> tuple[str, str]:
+                  subscription_number: str, traveler_name: str,
+                  selection: str | None = None,
+                  estimate_range: tuple[Compensation, Compensation] | None = None) -> tuple[str, str]:
+    selection = _selection(selection)
     over_60 = [case for case in cases if case.delay_minutes is not None and case.delay_minutes >= 60]
     from_20 = [case for case in cases if case.delay_minutes is not None and 20 <= case.delay_minutes < 60]
     canceled = [case for case in cases if case.canceled]
@@ -283,15 +327,28 @@ def build_message(month: str, cases: list[Case], available_from: str | None,
     month_end = next_month - timedelta(days=1)
     if not available_from or date.fromisoformat(available_from) > start or not available_through or date.fromisoformat(available_through) < month_end:
         lines.append("ACHTUNG: Die Datenbank deckt den gesamten Berichtsmonat nicht nachweislich ab. Fehlende Einträge sind kein Nachweis für pünktliche oder ausgefallene Fahrten.")
-    estimate = estimate_compensation(cases)
-    lines += [
-        "",
-        f"Auswahl: {SELECTIONS[_selection(None)]}.",
-        f"Voraussichtliche Entschädigung (Schätzung, {estimate.tariff_label}): {format_eur(estimate.payable)}",
-        f"  {estimate.full_cases} × ab 60 Min. à {format_eur(estimate.rate)}"
-        f" + {estimate.collected_minutes} gesammelte Minuten aus Fällen ab 20 Min."
-        f" (≈ {estimate.collected_units} × {format_eur(estimate.rate)})",
-    ]
+    lines += ["", f"Auswahl: {SELECTIONS[selection]}."]
+    if selection == "all":
+        lines += [
+            "Steht bei einer Fahrt \"selbe Fahrt: …\", fuhren mehrere Züge im selben Zeitfenster.",
+            "Bitte je Fahrt nur den tatsächlich genutzten Zug stehen lassen und die anderen streichen;",
+            "war der genutzte Zug pünktlich (unter 20 Min.), die ganze Fahrt streichen.",
+        ]
+    if selection == "all" and estimate_range:
+        low, high = estimate_range
+        estimate = high
+        lines.append(
+            f"Voraussichtliche Entschädigung (Schätzung, {high.tariff_label}): "
+            f"{format_eur(low.payable)} bis {format_eur(high.payable)}, je nach genutzten Zügen"
+        )
+    else:
+        estimate = estimate_compensation(cases)
+        lines += [
+            f"Voraussichtliche Entschädigung (Schätzung, {estimate.tariff_label}): {format_eur(estimate.payable)}",
+            f"  {estimate.full_cases} × ab 60 Min. à {format_eur(estimate.rate)}"
+            f" + {estimate.collected_minutes} gesammelte Minuten aus Fällen ab 20 Min."
+            f" (≈ {estimate.collected_units} × {format_eur(estimate.rate)})",
+        ]
     if estimate.cap is not None:
         lines.append(f"  Obergrenze 25 % des Zeitkartenwerts: {format_eur(estimate.cap)}")
     if estimate.canceled_open:
@@ -311,17 +368,17 @@ def build_message(month: str, cases: list[Case], available_from: str | None,
         "Verspätungen ab 60 Minuten am Zielbahnhof:",
     ]
     if over_60:
-        lines.extend(f"- {c.service_date}: {c.train_name}, {_hhmm(c.planned_departure)} Uhr, {c.route_label.replace('Morning Freiburg->Offenburg', 'Freiburg–Offenburg').replace('Afternoon Offenburg->Freiburg', 'Offenburg–Freiburg')}; planmäßige Ankunft {_hhmm(c.planned_arrival)}, tatsächliche Ankunft {_hhmm(c.actual_arrival)} (+{c.delay_minutes} Min.)" for c in over_60)
+        lines.extend(f"- {c.service_date}: {c.train_name}, {_hhmm(c.planned_departure)} Uhr, {c.route_label.replace('Morning Freiburg->Offenburg', 'Freiburg–Offenburg').replace('Afternoon Offenburg->Freiburg', 'Offenburg–Freiburg')}; planmäßige Ankunft {_hhmm(c.planned_arrival)}, tatsächliche Ankunft {_hhmm(c.actual_arrival)} (+{c.delay_minutes} Min.){_alt(c)}" for c in over_60)
     else:
         lines.append("- Keine erfassten Fälle.")
     lines += ["", "Weitere Verspätungsfälle ab 20 und unter 60 Minuten (zur gebündelten Prüfung):"]
     if from_20:
-        lines.extend(f"- {c.service_date}: {c.train_name}, {_hhmm(c.planned_departure)} Uhr, {c.route_label.replace('Morning Freiburg->Offenburg', 'Freiburg–Offenburg').replace('Afternoon Offenburg->Freiburg', 'Offenburg–Freiburg')}; Ankunft +{c.delay_minutes} Min. (planmäßig {_hhmm(c.planned_arrival)}, tatsächlich {_hhmm(c.actual_arrival)})" for c in from_20)
+        lines.extend(f"- {c.service_date}: {c.train_name}, {_hhmm(c.planned_departure)} Uhr, {c.route_label.replace('Morning Freiburg->Offenburg', 'Freiburg–Offenburg').replace('Afternoon Offenburg->Freiburg', 'Offenburg–Freiburg')}; Ankunft +{c.delay_minutes} Min. (planmäßig {_hhmm(c.planned_arrival)}, tatsächlich {_hhmm(c.actual_arrival)}){_alt(c)}" for c in from_20)
     else:
         lines.append("- Keine erfassten Fälle.")
     lines += ["", "Ausfälle ohne erfasste tatsächliche Ankunft (bitte einzeln prüfen):"]
     if canceled:
-        lines.extend(f"- {c.service_date}: {c.train_name}, {_hhmm(c.planned_departure)} Uhr, {c.route_label.replace('Morning Freiburg->Offenburg', 'Freiburg–Offenburg').replace('Afternoon Offenburg->Freiburg', 'Offenburg–Freiburg')} (Ausfall in den Daten markiert; tatsächliche Reise/Ankunft bitte prüfen)" for c in canceled)
+        lines.extend(f"- {c.service_date}: {c.train_name}, {_hhmm(c.planned_departure)} Uhr, {c.route_label.replace('Morning Freiburg->Offenburg', 'Freiburg–Offenburg').replace('Afternoon Offenburg->Freiburg', 'Offenburg–Freiburg')} (Ausfall in den Daten markiert; tatsächliche Reise/Ankunft bitte prüfen){_alt(c)}" for c in canceled)
     else:
         lines.append("- Keine erfassten Ausfälle.")
     lines += [
@@ -373,7 +430,13 @@ def main() -> int:
     else:
         month_start, month_end = previous_month(now.date())
     database = Path(os.getenv("DATABASE_PATH", "data/train_punctuality.db"))
-    cases, available_from, available_through = read_month(database, month_start, month_end)
+    selection = _selection(os.getenv("CLAIM_SELECTION") or MAIL_DEFAULT_SELECTION)
+    cases, available_from, available_through = read_month(database, month_start, month_end, selection)
+    estimate_range = None
+    if selection == "all":
+        low_cases = read_month(database, month_start, month_end, "least_delayed")[0]
+        high_cases = read_month(database, month_start, month_end, "most_delayed")[0]
+        estimate_range = (estimate_compensation(low_cases), estimate_compensation(high_cases))
     claim_details = {
         "CLAIM_SUBSCRIPTION_NAME": os.getenv("CLAIM_SUBSCRIPTION_NAME", "").strip(),
         "CLAIM_SUBSCRIPTION_NUMBER": os.getenv("CLAIM_SUBSCRIPTION_NUMBER", "").strip(),
@@ -387,6 +450,7 @@ def main() -> int:
         claim_details["CLAIM_SUBSCRIPTION_NAME"],
         claim_details["CLAIM_SUBSCRIPTION_NUMBER"],
         claim_details["CLAIM_TRAVELER_NAME"],
+        selection, estimate_range,
     )
     print(body)
     if args.dry_run:

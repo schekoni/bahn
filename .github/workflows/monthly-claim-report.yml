@@ -16,10 +16,11 @@ on:
         description: "Zugauswahl je Pendelfahrt"
         type: choice
         required: false
-        default: most_delayed
+        default: all
         options:
-          - most_delayed
+          - all
           - least_delayed
+          - most_delayed
 
 permissions:
   contents: write

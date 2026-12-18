@@ -51,7 +51,7 @@ streamlit run dashboard.py        # Dashboard starten
 ## Dashboard
 - Farben = Erstattungsschwellen: <5 grün, 5–19 gelb, 20–59 orange (reklamierbar), ≥60/Ausfall rot. Statuspalette fest, immer mit Textlabel.
 - Tab „💶 Erstattung“ nutzt `monthly_claim_report.read_month` + `estimate_compensation` → identisch mit der Monatsmail.
-- Monatsmail-Züge: ICE376/ECE8 morgens, ICE73/ICE373/RE5339 abends; pro Strecke und Tag nur der am stärksten verspätete Fall (`keep_one_case_per_commute`).
+- Monatsmail-Züge: ICE376/ECE8 morgens, ICE73/ICE373/RE5339 abends. Mail-Standard `CLAIM_SELECTION=all`: jeder Zug ab 20 min/Ausfall mit `[selbe Fahrt: …]`, Nutzer streicht selbst; Schätzung als Spanne (`least_delayed` bis `most_delayed`). Dashboard-Schätzung nutzt `most_delayed` (`DEFAULT_SELECTION`), damit nichts doppelt zählt.
 - Erstattung (bahn.de): Pauschale je Fall ab 60 min (FV 2. Kl. 5 €, 1. Kl. 7,50 €; NV 1,50/2,25 €; BC100 10/15 €), max. 25 % des Kartenwerts, Auszahlung ab 4 €. Fälle ab 20 min sammelbar (nicht BC100); Umrechnung nicht festgelegt → Schätzung „je 60 gesammelte Minuten eine Pauschale“. `CLAIM_TARIFF` / `CLAIM_TICKET_PRICE`.
 
 ## Lokal

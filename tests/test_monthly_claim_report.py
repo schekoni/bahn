@@ -5,7 +5,9 @@ import unittest
 from monthly_claim_report import (
     Case,
     estimate_compensation,
+    build_message,
     format_eur,
+    keep_all_with_alternatives,
     keep_least_delayed_per_commute,
     keep_one_case_per_commute,
 )
@@ -168,3 +170,36 @@ class CompensationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AllTrainsTests(unittest.TestCase):
+    def test_lists_every_late_train_with_its_alternatives(self) -> None:
+        kept = keep_all_with_alternatives([
+            case("2026-09-04", "ICE373", EVENING, "16:30", 83),
+            case("2026-09-04", "RE5339", EVENING, "16:35", 31),
+            case("2026-09-04", "ICE107", EVENING, "15:32", 4),
+        ])
+        self.assertEqual(
+            [(c.train_name, c.other_trains) for c in kept],
+            [("ICE373", ("ICE107 +4 Min.", "RE5339 +31 Min.")),
+             ("RE5339", ("ICE107 +4 Min.", "ICE373 +83 Min."))],
+        )
+
+    def test_commute_without_claimable_train_is_left_out(self) -> None:
+        self.assertEqual(keep_all_with_alternatives([
+            case("2026-09-01", "ICE376", MORNING, "06:55", 12),
+            case("2026-09-01", "ECE8", MORNING, "07:27", 3),
+        ]), [])
+
+    def test_mail_marks_alternatives_and_shows_range(self) -> None:
+        kept = keep_all_with_alternatives([
+            case("2026-09-04", "ICE373", EVENING, "16:30", 83),
+            case("2026-09-04", "RE5339", EVENING, "16:35", 31),
+        ])
+        low = estimate_compensation(keep_least_delayed_per_commute(kept), "fv2", 245)
+        high = estimate_compensation([kept[0]], "fv2", 245)
+        _, body = build_message("2026-09", kept, "2026-09-01", "2026-09-30",
+                                "Abo", "123", "Name", "all", (low, high))
+        self.assertIn("ICE373, 16:30 Uhr", body)
+        self.assertIn("[selbe Fahrt: RE5339 +31 Min.]", body)
+        self.assertIn("0,00 € bis 5,00 €", body)
