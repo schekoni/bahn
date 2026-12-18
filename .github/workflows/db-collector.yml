@@ -39,6 +39,8 @@ jobs:
       TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
       ORS_API_KEY: ${{ secrets.ORS_API_KEY }}
       TIMEZONE: Europe/Berlin
+      # Refund estimate in data/widget.json (25 % cap of the ticket price).
+      CLAIM_TICKET_PRICE: ${{ secrets.CLAIM_TICKET_PRICE }}
       DATABASE_PATH: data/train_punctuality.db
       MORNING_SOURCE_EVA: 8000107
       MORNING_TARGET_EVA: 8000290
@@ -82,7 +84,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/train_punctuality.db
+          git add data/train_punctuality.db data/widget.json
           if git diff --staged --quiet; then
             echo "No DB changes to commit"
             exit 0

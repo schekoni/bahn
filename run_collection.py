@@ -12,6 +12,7 @@ from db_monitor.collector import collect_observations
 from db_monitor.config import load_car_routes, load_route_windows, load_settings
 from db_monitor.openboards_collector import collect_openboards_observations
 from db_monitor.storage import ObservationStore
+from db_monitor.widget_feed import write_feed
 
 
 CATCH_UP_UNTIL_HOUR = 4
@@ -146,6 +147,15 @@ def main(trains_only: bool = False) -> None:
         )
         car_inserted = store.upsert_car_many(car_rows)
         print(f"Stored {car_inserted} car observations in {settings.database_path}")
+
+    try:
+        feed_path = write_feed(
+            Path(settings.database_path), Path(os.getenv("WIDGET_FEED_PATH", "data/widget.json")),
+            settings.timezone,
+        )
+        print(f"Widget feed written: {feed_path}")
+    except Exception as exc:  # the feed must never break data collection
+        problems.append(f"Widget-Daten konnten nicht geschrieben werden: {exc}")
 
     backup_enabled = _bool_env("BACKUP_ENABLED", True)
     backup_dir = os.getenv("BACKUP_DIR", "data/backups")
