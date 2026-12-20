@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20T14:18+01:00",
+ "generated": "2026-12-20T19:42+01:00",
  "routes": {
   "morning": {
    "title": "Freiburg → Offenburg",
@@ -30,22 +30,27 @@
      "name": "ICE373",
      "dep": "16:31",
      "arr": "17:03",
-     "actual": null,
-     "delay": null,
-     "depDelay": 0,
-     "status": "planned"
+     "actual": "17:06",
+     "delay": 3,
+     "depDelay": 3,
+     "status": "arrived"
     },
     {
      "name": "RE5339",
      "dep": "16:35",
      "arr": "17:14",
-     "actual": null,
-     "delay": null,
-     "depDelay": 0,
-     "status": "planned"
+     "actual": "17:16",
+     "delay": 2,
+     "depDelay": 2,
+     "status": "arrived"
     }
    ],
-   "car": null
+   "car": {
+    "date": "2026-12-21",
+    "dep": "16:30",
+    "minutes": 51,
+    "kind": "forecast"
+   }
   }
  },
  "refund": {
