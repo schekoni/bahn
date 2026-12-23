@@ -1,9 +1,9 @@
 {
- "generated": "2026-12-22T22:42+01:00",
+ "generated": "2026-12-23T12:43+01:00",
  "routes": {
   "morning": {
    "title": "Freiburg → Offenburg",
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "trains": [
     {
      "name": "ICE376",
@@ -11,12 +11,12 @@
      "arr": "07:26",
      "actual": "07:27",
      "delay": 1,
-     "depDelay": 2,
+     "depDelay": 3,
      "status": "arrived"
     }
    ],
    "car": {
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "dep": "06:30",
     "minutes": 44,
     "kind": "forecast"
@@ -24,7 +24,7 @@
   },
   "evening": {
    "title": "Offenburg → Freiburg",
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "trains": [
     {
      "name": "ICE373",
@@ -32,21 +32,21 @@
      "arr": "17:03",
      "actual": null,
      "delay": null,
-     "depDelay": 7,
-     "status": "running"
+     "depDelay": 0,
+     "status": "planned"
     },
     {
      "name": "RE5339",
      "dep": "16:35",
      "arr": "17:14",
-     "actual": "17:20",
-     "delay": 6,
-     "depDelay": 7,
-     "status": "arrived"
+     "actual": null,
+     "delay": null,
+     "depDelay": 0,
+     "status": "planned"
     }
    ],
    "car": {
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "dep": "16:30",
     "minutes": 53,
     "kind": "forecast"
