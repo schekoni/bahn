@@ -1,43 +1,48 @@
 {
- "generated": "2026-12-26T21:28+01:00",
+ "generated": "2026-12-27T12:20+01:00",
  "routes": {
   "morning": {
    "title": "Freiburg → Offenburg",
-   "date": "2026-12-26",
+   "date": "2026-12-27",
    "trains": [
     {
      "name": "ICE376",
      "dep": "06:55",
      "arr": "07:26",
-     "actual": "07:24",
-     "delay": 0,
-     "depDelay": 0,
+     "actual": "07:51",
+     "delay": 25,
+     "depDelay": 25,
      "status": "arrived"
     }
    ],
-   "car": null
+   "car": {
+    "date": "2026-12-28",
+    "dep": "06:30",
+    "minutes": 44,
+    "kind": "forecast"
+   }
   },
   "evening": {
    "title": "Offenburg → Freiburg",
-   "date": "2026-12-26",
+   "date": "2026-12-27",
    "trains": [
     {
      "name": "ICE373",
      "dep": "16:31",
      "arr": "17:03",
-     "actual": "17:02",
-     "delay": 0,
+     "actual": null,
+     "delay": null,
      "depDelay": 0,
-     "status": "arrived"
+     "status": "planned"
     },
     {
      "name": "RE5339",
-     "dep": "16:35",
-     "arr": "17:14",
-     "actual": "17:20",
-     "delay": 6,
+     "dep": "16:36",
+     "arr": "17:15",
+     "actual": null,
+     "delay": null,
      "depDelay": 0,
-     "status": "arrived"
+     "status": "planned"
     }
    ],
    "car": null
@@ -45,9 +50,9 @@
  },
  "refund": {
   "month": "2026-12",
-  "eur": 25.0,
+  "eur": 30.0,
   "cases60": 2,
-  "cases20": 7,
+  "cases20": 8,
   "canceled": 1
  }
 }
