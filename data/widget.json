@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-28T18:47+01:00",
+ "generated": "2026-12-29T00:53+01:00",
  "routes": {
   "morning": {
    "title": "Freiburg → Offenburg",
@@ -16,7 +16,7 @@
     }
    ],
    "car": {
-    "date": "2026-12-28",
+    "date": "2026-12-29",
     "dep": "06:30",
     "minutes": 44,
     "kind": "forecast"
@@ -46,9 +46,9 @@
     }
    ],
    "car": {
-    "date": "2026-12-28",
+    "date": "2026-12-29",
     "dep": "16:30",
-    "minutes": 51,
+    "minutes": 52,
     "kind": "forecast"
    }
   }
