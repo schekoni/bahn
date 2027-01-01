@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T14:02+01:00",
+ "generated": "2027-01-01T16:49+01:00",
  "routes": {
   "morning": {
    "title": "Freiburg → Offenburg",
@@ -32,8 +32,8 @@
      "arr": "17:03",
      "actual": null,
      "delay": null,
-     "depDelay": 0,
-     "status": "planned"
+     "depDelay": 7,
+     "status": "running"
     },
     {
      "name": "RE5339",
@@ -41,8 +41,8 @@
      "arr": "17:14",
      "actual": null,
      "delay": null,
-     "depDelay": 0,
-     "status": "planned"
+     "depDelay": 6,
+     "status": "running"
     }
    ],
    "car": {
